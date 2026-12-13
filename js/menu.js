@@ -15,6 +15,7 @@
     light: '<path d="M12 2l2.6 6.2L21 9l-5 4.3L17.5 20 12 16.6 6.5 20 8 13.3 3 9l6.4-.8z"/>',
     qr: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"/>',
     music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+    volume: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11"/>',
     slots: '<circle cx="12" cy="5" r="2"/><circle cx="7" cy="13" r="2"/><circle cx="17" cy="13" r="2"/><circle cx="12" cy="20" r="2"/>',
   };
   function icon(name) {
@@ -75,6 +76,22 @@
     else list.appendChild(b);
     Menu.items[id] = b;
     return b;
+  };
+
+  /* Ползунок громкости (0..1). */
+  Menu.addSlider = function (id, label, value, onInput, opts) {
+    opts = opts || {};
+    const row = document.createElement("label");
+    row.className = "menu-slider";
+    row.innerHTML = `<span></span><input type="range" min="0" max="100" step="5">`;
+    row.querySelector("span").textContent = label;
+    const input = row.querySelector("input");
+    input.value = Math.round(value * 100);
+    input.setAttribute("aria-label", label);
+    input.addEventListener("input", () => onInput(input.value / 100));
+    Menu.el.querySelector(opts.section === "more" ? ".menu-more" : ".menu-main").appendChild(row);
+    Menu.items[id] = row;
+    return row;
   };
 
   Menu.setLabel = function (id, label, note) {

@@ -8,6 +8,10 @@
   await Slots.init(cfg);
   Ornaments.init(Scene.stage, cfg);
   Lights.init();
+  Sound.init(cfg);
+  Ornaments.onLand = () => Sound.land();
+  Ornaments.onTap = () => Sound.tap();
+  Lights.onStar = () => Sound.star();
 
   // ── Сообщения ───────────────────────────────────────────────────
   const toastEl = document.getElementById("toast");
@@ -91,6 +95,7 @@
     if (queued === 0) {
       toast("Ёлка полностью наряжена!", 5000);
       Ornaments.celebrate();
+      Sound.fanfare();
     } else {
       toast(`Ёлка наряжена. Рисунок ждёт свободного места (в очереди: ${queued})`, 5000);
     }
@@ -102,7 +107,10 @@
   const fileInput = document.getElementById("fileInput");
   fileInput.addEventListener("change", () => { if (fileInput.files.length) addFiles(fileInput.files); fileInput.value = ""; });
 
-  Menu.add("light", "light", "Зажечь ёлку", () => Lights.toggle(), { gold: true });
+  Menu.add("light", "light", "Зажечь ёлку", () => {
+    Lights.toggle();
+    if (Lights.on) Sound.lightUp(3.2); else Sound.lightOff();
+  }, { gold: true });
   Menu.add("file", "photo", "Добавить фото из файла", () => fileInput.click(), { primary: true });
   Menu.add("print", "print", "Распечатать лист с шариком", () => window.open("print.html", "_blank"));
   Menu.add("undo", "undo", "Убрать последнюю игрушку", () => {
@@ -120,6 +128,10 @@
     if (yes) { Ornaments.clear(); updateMenu(); }
   }, { danger: true });
   Menu.add("qr", "qr", "Скрыть QR-код", () => Link.toggleQr(), { section: "more" });
+  Menu.add("music", "music", "Музыка", () => { Sound.setMusicOn(!Sound.musicOn); updateMenu(); }, { section: "more", keepOpen: true });
+  Menu.addSlider("musicVol", "Громкость музыки", Sound.musicVol, (v) => Sound.setMusicVolume(v), { section: "more" });
+  Menu.addSlider("sfxVol", "Громкость звонов", Sound.sfxVol, (v) => Sound.setSfxVolume(v), { section: "more" });
+  Menu.add("mute", "volume", "Выключить звук", () => { Sound.setMuted(!Sound.muted); updateMenu(); }, { section: "more", keepOpen: true });
   Menu.add("full", "fullscreen", "Полный экран", toggleFullscreen, { section: "more" });
   document.addEventListener("fullscreenchange", updateMenu);
 
@@ -129,6 +141,8 @@
     Menu.setLabel("full", document.fullscreenElement ? "Выйти из полного экрана" : "Полный экран");
     Menu.setLabel("light", Lights.on ? "Погасить ёлку" : "Зажечь ёлку");
     Menu.items.qr.hidden = !Link.online;
+    Menu.setLabel("music", Sound.musicOn ? "Музыка: включена" : "Музыка: выключена");
+    Menu.setLabel("mute", Sound.muted ? "Включить звук" : "Выключить весь звук");
     Menu.setLabel("qr", Link.qrVisible ? "Скрыть QR-код" : "Показать QR-код",
       Link.phones.size ? `телефонов: ${Link.phones.size}` : "");
   }
