@@ -63,7 +63,7 @@
   Menu.add = function (id, iconName, label, onClick, opts) {
     opts = opts || {};
     const b = document.createElement("button");
-    b.className = "menu-item" + (opts.primary ? " menu-item-primary" : "") + (opts.danger ? " menu-item-danger" : "");
+    b.className = "menu-item" + (opts.primary ? " menu-item-primary" : "") + (opts.danger ? " menu-item-danger" : "") + (opts.gold ? " menu-item-gold" : "");
     b.innerHTML = icon(iconName) + '<span class="menu-label"></span><span class="menu-note"></span>';
     b.querySelector(".menu-label").textContent = label;
     b.addEventListener("click", () => {

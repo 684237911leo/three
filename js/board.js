@@ -6,6 +6,7 @@
   await Scene.init(cfg);
   await Slots.init(cfg);
   Ornaments.init(Scene.stage, cfg);
+  Lights.init();
 
   // ── Сообщения ───────────────────────────────────────────────────
   const toastEl = document.getElementById("toast");
@@ -100,6 +101,7 @@
   const fileInput = document.getElementById("fileInput");
   fileInput.addEventListener("change", () => { if (fileInput.files.length) addFiles(fileInput.files); fileInput.value = ""; });
 
+  Menu.add("light", "light", "Зажечь ёлку", () => Lights.toggle(), { gold: true });
   Menu.add("file", "photo", "Добавить фото из файла", () => fileInput.click(), { primary: true });
   Menu.add("print", "print", "Распечатать лист с шариком", () => window.open("print.html", "_blank"));
   Menu.add("undo", "undo", "Убрать последнюю игрушку", () => {
@@ -123,6 +125,7 @@
     const n = Ornaments.list.length, q = Ornaments.queue.length;
     Menu.setLabel("clear", null, n ? `${n}${q ? " + " + q + " ждут" : ""}` : "");
     Menu.setLabel("full", document.fullscreenElement ? "Выйти из полного экрана" : "Полный экран");
+    Menu.setLabel("light", Lights.on ? "Погасить ёлку" : "Зажечь ёлку");
   }
   Menu.onOpen = updateMenu;
 
@@ -173,6 +176,9 @@
       setTimeout(() => Ornaments.add(Ornaments.demoArt(i + 1)), 400 + i * 450);
     }
   }
+  // ?lit=1 — сразу зажечь ёлку (для проверки)
+  if (params.get("lit") === "1") setTimeout(() => Lights.set(true), 300);
+
   // ?demo=all — сразу все места; ?demo=25 — сразу 25 шариков (проверить равномерность)
   const demoN = params.get("demo") === "all" ? Slots.points.length : parseInt(params.get("demo"), 10);
   if (demoN > 1) {

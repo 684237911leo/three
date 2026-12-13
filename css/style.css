@@ -284,3 +284,43 @@ body.board.dragging::after {
   .menu, .menu.open, #toast { transition: none; }
   .modal-wrap { animation: none; }
 }
+
+/* ── «Зажечь ёлку» ────────────────────────────────────── */
+.night-sky {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 10, 30, 0.66);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 2500ms ease-in-out;
+}
+.lit-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 2500ms ease-in-out;
+}
+.lit-glow { mix-blend-mode: screen; }
+body.lit .night-sky,
+body.lit .lit-layer { opacity: 1; }
+.garland {
+  position: absolute;
+  pointer-events: none;
+  z-index: 8;
+}
+.star {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3000;
+}
+.slot-hint { transition: opacity 800ms ease-out; }
+body.lit .slot-hint { opacity: 0; }
+.ornament canvas { transition: filter 2500ms ease-in-out; }
+body.lit .ornament canvas { filter: brightness(0.9); }
+.menu-item-gold { background: #fff4d6; color: #7a4f00; }
+.menu-item-gold:hover { background: #ffeab3; }
