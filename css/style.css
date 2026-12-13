@@ -81,3 +81,31 @@ body.board {
   pointer-events: none;
   z-index: 2;
 }
+
+/* ── Кнопки (общие для всех страниц) ──────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 72px;
+  min-width: 72px;
+  padding: 0 28px;
+  border: 2px solid #c9d4e0;
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--ink);
+  font: 600 22px/1.2 var(--font);
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 120ms ease-out, background-color 120ms ease-out;
+}
+.btn:hover { background: #f2f6fa; }
+.btn:active { transform: scale(0.97); }
+.btn:focus-visible { outline: 4px solid #6aa0d8; outline-offset: 3px; }
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.btn-primary:hover { background: #285c3b; }

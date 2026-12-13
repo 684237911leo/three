@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Лист для рисования шарика</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    body.print-page {
+      background: #e9eef4;
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 48px;
+      gap: 20px;
+    }
+    .print-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      justify-content: center;
+      align-items: center;
+      max-width: 900px;
+    }
+    .print-bar p {
+      width: 100%;
+      margin: 0 0 4px;
+      text-align: center;
+      font-size: 20px;
+      color: #3a4a5c;
+    }
+    .sheet {
+      width: 210mm;
+      height: 297mm;
+      background: #fff;
+      box-shadow: 0 6px 28px rgba(20, 40, 70, 0.18);
+    }
+    .sheet svg { display: block; width: 100%; height: 100%; }
+    /* на маленьком экране — уменьшенный предпросмотр */
+    @media screen and (max-width: 840px) {
+      .sheet { width: 92vw; height: calc(92vw * 297 / 210); }
+    }
+    @media print {
+      body.print-page { background: #fff; padding: 0; display: block; }
+      .print-bar { display: none !important; }
+      .sheet { box-shadow: none; width: 210mm; height: 297mm; }
+    }
+  </style>
+</head>
+<body class="print-page">
+  <div class="print-bar">
+    <p>Распечатайте лист на каждого ребёнка. Чёрные квадраты по углам не закрашивать и не обрезать.</p>
+    <button class="btn btn-primary" id="btnPrint">Печать</button>
+    <button class="btn" id="btnPng">Скачать картинку</button>
+    <a class="btn" href="index.html">К ёлке</a>
+  </div>
+  <div class="sheet" id="sheet"></div>
+
+  <script src="js/sheet.js"></script>
+  <script>
+    document.getElementById("sheet").innerHTML = SHEET.svg();
+    document.getElementById("btnPrint").onclick = () => window.print();
+    document.getElementById("btnPng").onclick = async () => {
+      const blob = await SHEET.toPNG(150);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "list-dlya-sharika.png";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
+  </script>
+</body>
+</html>
