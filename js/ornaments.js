@@ -354,7 +354,7 @@
         hue: Math.random() < 0.5 ? "255,240,190" : "255,255,255",
       });
     }
-    if (sparks.length > MAX_SPARKS * 3) sparks.splice(0, sparks.length - MAX_SPARKS * 3);
+    if (sparks.length > 120) sparks.splice(0, sparks.length - 120);
   }
 
   let lastSpark = 0;
@@ -372,6 +372,7 @@
       p.vx *= 0.96; p.vy *= 0.96;
       const k = 1 - (now - p.born) / p.life;
       fxCtx.globalAlpha = k;
+      if (p.flake) { drawFlake(p, k); continue; }
       fxCtx.fillStyle = `rgb(${p.hue})`;
       // звёздочка-крестик
       fxCtx.beginPath();
@@ -384,6 +385,60 @@
     }
     fxCtx.globalAlpha = 1;
   }
+
+  function drawFlake(p, k) {
+    const r = p.r;
+    p.rot += 0.02;
+    fxCtx.strokeStyle = `rgb(${p.hue})`;
+    fxCtx.lineWidth = Math.max(1.2, r * 0.18);
+    fxCtx.lineCap = "round";
+    fxCtx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = p.rot + (i * Math.PI) / 3, ca = Math.cos(a), sa = Math.sin(a);
+      fxCtx.moveTo(p.x, p.y); fxCtx.lineTo(p.x + ca * r, p.y + sa * r);
+      // веточки
+      const bx = p.x + ca * r * 0.6, by = p.y + sa * r * 0.6;
+      for (const s of [-1, 1]) {
+        const b = a + s * 0.7;
+        fxCtx.moveTo(bx, by); fxCtx.lineTo(bx + Math.cos(b) * r * 0.3, by + Math.sin(b) * r * 0.3);
+      }
+    }
+    fxCtx.stroke();
+  }
+
+  /* Праздничный салют из снежинок («Ёлка полностью наряжена!»). */
+  Ornaments.celebrate = function () {
+    const s = Scene.scale, t = Slots.tree;
+    const W = Scene.width, H = Scene.height;
+    const centers = [
+      [t.axis * W - H * 0.22, H * 0.3], [t.axis * W + H * 0.22, H * 0.25], [t.axis * W, H * 0.12],
+    ];
+    centers.forEach(([cx, cy], k) => {
+      setTimeout(() => {
+        const x = Scene.offsetX + cx * s, y = Scene.offsetY + cy * s;
+        for (let i = 0; i < 22; i++) {
+          const a = (i / 22) * Math.PI * 2 + Math.random() * 0.2;
+          const v = (160 + Math.random() * 120) * s * 2;
+          sparks.push({
+            flake: true, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+            r: (7 + Math.random() * 7) * Math.max(0.7, s * 1.6), rot: Math.random() * 3,
+            born: performance.now(), life: 1600 + Math.random() * 900,
+            hue: Math.random() < 0.35 ? "255,226,150" : "255,255,255",
+          });
+        }
+      }, k * 450);
+    });
+  };
+
+  /* Рисует все шарики на холсте размером с картинку ёлки (для сохранения PNG). */
+  Ornaments.drawTo = function (g) {
+    const list = Ornaments.list.slice().sort((a, b) => a.cy - b.cy);
+    for (const o of list) {
+      const cv = o.el.firstChild;
+      g.drawImage(cv, parseFloat(o.el.style.left), parseFloat(o.el.style.top),
+        parseFloat(o.el.style.width), parseFloat(o.el.style.height));
+    }
+  };
 
   // ── Демо-рисунки (?demo=1) ──────────────────────────────────────
   /* «Детский» рисунок кодом: каракули, полоски, точки, звёздочки. */

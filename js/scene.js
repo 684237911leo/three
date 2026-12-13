@@ -116,7 +116,10 @@
 
   Scene.init = async function (cfg) {
     Scene.stage = document.getElementById("stage");
-    const img = await Scene.loadTree(cfg.treeImage);
+    // С диска (двойной клик) берём ёлку из assets/tree-data.js — иначе
+    // браузер не разрешит сохранить ёлку как картинку.
+    const src = location.protocol === "file:" && window.TREE_DATA_URL ? window.TREE_DATA_URL : cfg.treeImage;
+    const img = await Scene.loadTree(src);
     Scene.treeImg = img;
     Scene.width = img.naturalWidth;
     Scene.height = img.naturalHeight;

@@ -112,24 +112,24 @@ body.board {
 
 /* ── Сообщение на доске ───────────────────────────────── */
 #toast {
+  /* слева вверху, над пустым небом — не закрывает ёлку */
   position: fixed;
-  left: 50%;
-  bottom: 6vh;
-  transform: translate(-50%, 20px);
-  max-width: min(80vw, 900px);
-  padding: 22px 36px;
+  left: 24px;
+  top: 24px;
+  transform: translateY(-12px);
+  max-width: min(26vw, 520px);
+  padding: 20px 26px;
   border-radius: var(--radius);
   background: var(--panel);
   color: var(--ink);
-  font: 600 clamp(20px, 2.2vw, 30px)/1.3 var(--font);
-  text-align: center;
+  font: 600 clamp(18px, 1.7vw, 28px)/1.3 var(--font);
   box-shadow: 0 10px 40px rgba(10, 25, 50, 0.25);
   opacity: 0;
   pointer-events: none;
   z-index: 50;
   transition: opacity 300ms ease-out, transform 300ms ease-out;
 }
-#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.show { opacity: 1; transform: none; }
 
 /* Подсветка при перетаскивании файла на доску */
 body.board.dragging::after {
@@ -146,4 +146,141 @@ body.board.dragging::after {
   font: 700 clamp(24px, 3vw, 40px)/1.2 var(--font);
   z-index: 40;
   pointer-events: none;
+}
+
+/* ── Иконки ───────────────────────────────────────────── */
+.ico { width: 32px; height: 32px; flex: none; }
+
+/* ── Кнопка меню ──────────────────────────────────────── */
+.menu-btn {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 20px;
+  background: rgba(20, 35, 60, 0.35);
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  z-index: 30;
+  opacity: 0.55;
+  transition: opacity 200ms ease-out, background-color 200ms ease-out;
+}
+.menu-btn:hover, .menu-btn[aria-expanded="true"] { opacity: 1; background: rgba(20, 35, 60, 0.6); }
+.menu-btn:focus-visible { outline: 4px solid #9cc4ee; outline-offset: 3px; opacity: 1; }
+.menu-btn .ico { width: 36px; height: 36px; }
+
+/* ── Панель меню ──────────────────────────────────────── */
+.menu {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 92vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  box-shadow: -12px 0 40px rgba(10, 25, 50, 0.25);
+  z-index: 31;
+  transform: translateX(105%);
+  visibility: hidden;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 260ms;
+}
+.menu.open {
+  transform: none;
+  visibility: visible;
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+}
+.menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 14px 6px 26px;
+  font: 700 26px/1 var(--font);
+}
+.menu-close {
+  width: 72px;
+  height: 72px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.menu-close:hover { background: #eef2f7; }
+.menu-scroll { flex: 1; overflow-y: auto; padding: 4px 14px 24px; }
+.menu-main, .menu-more { display: flex; flex-direction: column; gap: 8px; }
+.menu-more { margin-top: 14px; padding-top: 14px; border-top: 2px solid #e3e9f0; }
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--ink);
+  font: 600 21px/1.2 var(--font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+.menu-item:hover { background: #eef2f7; }
+.menu-item:focus-visible { outline: 4px solid #6aa0d8; outline-offset: -2px; }
+.menu-item .menu-label { flex: 1; }
+.menu-item .menu-note { font-size: 16px; font-weight: 500; color: #5b6b7d; }
+.menu-item-primary { background: var(--accent); color: #fff; }
+.menu-item-primary:hover { background: #285c3b; }
+.menu-item-primary .menu-note { color: #d9eadf; }
+.menu-item-danger { color: #b3261e; }
+.menu-hint {
+  margin: 16px 4px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f1f5f9;
+  color: #3e4f62;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.menu-log { margin: 16px 4px 0; font-size: 16px; color: #5b6b7d; }
+.menu-log summary { cursor: pointer; padding: 8px 0; }
+.menu-log ol { margin: 4px 0 0; padding-left: 22px; line-height: 1.6; }
+.menu-log li.warn { color: #9a5b00; }
+
+/* ── Окно подтверждения ───────────────────────────────── */
+.modal-wrap {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 20, 40, 0.45);
+  z-index: 60;
+  animation: fadeIn 160ms ease-out;
+}
+.modal {
+  width: min(560px, 90vw);
+  padding: 32px;
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgba(10, 20, 40, 0.35);
+}
+.modal h2 { margin: 0 0 12px; font: 700 30px/1.2 var(--font); }
+.modal-text { margin: 0 0 28px; font-size: 21px; line-height: 1.4; color: #3e4f62; }
+.modal-actions { display: flex; gap: 14px; justify-content: flex-end; flex-wrap: wrap; }
+.btn-danger { background: #c0392b; border-color: #c0392b; color: #fff; }
+.btn-danger:hover { background: #a93226; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .menu, .menu.open, #toast { transition: none; }
+  .modal-wrap { animation: none; }
 }

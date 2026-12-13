@@ -9,12 +9,24 @@
 
   // ── Сообщения ───────────────────────────────────────────────────
   const toastEl = document.getElementById("toast");
-  let toastTimer = 0;
+  const toastQueue = [];
+  let toastBusy = false;
+  /* Сообщения показываются по очереди, чтобы ни одно не потерялось. */
   function toast(text, ms) {
-    toastEl.textContent = text;
+    if (toastQueue.some((t) => t.text === text)) return;
+    toastQueue.push({ text, ms: ms || 4000 });
+    if (!toastBusy) nextToast();
+  }
+  function nextToast() {
+    const t = toastQueue.shift();
+    if (!t) { toastBusy = false; return; }
+    toastBusy = true;
+    toastEl.textContent = t.text;
     toastEl.classList.add("show");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove("show"), ms || 4000);
+    setTimeout(() => {
+      toastEl.classList.remove("show");
+      setTimeout(nextToast, 350);
+    }, toastQueue.length ? Math.min(t.ms, 2500) : t.ms);
   }
 
   // Журнал для учителя (как было вырезано каждое фото)
@@ -32,12 +44,14 @@
     chain = chain.then(async () => {
       try {
         const r = await Cutout.process(blob, cfg);
-        log.push({ time: new Date(), source, method: r.method, ms: r.ms });
+        log.push({ time: new Date(), source, method: r.method, ms: r.ms, empty: r.empty });
+        Menu.setLog(log, METHOD_TEXT);
         if (r.empty) {
           toast("Шарик получился слишком светлым. Попробуйте нарисовать ярче");
           return { ok: false, reason: "empty" };
         }
         Ornaments.add(r.canvas);
+        updateMenu();
         return { ok: true, method: r.method };
       } catch (e) {
         console.warn(e);
@@ -70,8 +84,86 @@
     if (files.length) addFiles(files);
   });
 
-  // Доступ для других частей (меню, телефон)
-  window.Board = { cfg, toast, addPhoto, addFiles, log, METHOD_TEXT };
+  // ── Ёлка заполнена ──────────────────────────────────────────────
+  Ornaments.onFull = (queued) => {
+    if (queued === 0) {
+      toast("Ёлка полностью наряжена!", 5000);
+      Ornaments.celebrate();
+    } else {
+      toast(`Ёлка наряжена. Рисунок ждёт свободного места (в очереди: ${queued})`, 5000);
+    }
+    updateMenu();
+  };
+
+  // ── Меню учителя ────────────────────────────────────────────────
+  Menu.init();
+  const fileInput = document.getElementById("fileInput");
+  fileInput.addEventListener("change", () => { if (fileInput.files.length) addFiles(fileInput.files); fileInput.value = ""; });
+
+  Menu.add("file", "photo", "Добавить фото из файла", () => fileInput.click(), { primary: true });
+  Menu.add("print", "print", "Распечатать лист с шариком", () => window.open("print.html", "_blank"));
+  Menu.add("undo", "undo", "Убрать последнюю игрушку", () => {
+    if (!Ornaments.removeLast()) toast("На ёлке пока нет игрушек");
+    updateMenu();
+  });
+  Menu.add("save", "save", "Сохранить ёлку как картинку", saveTree);
+  Menu.add("clear", "trash", "Очистить ёлку", async () => {
+    if (!Ornaments.list.length && !Ornaments.queue.length) { toast("Ёлка и так пустая"); return; }
+    const yes = await Dialog.ask({
+      title: "Очистить ёлку?",
+      text: "Все игрушки исчезнут с ёлки. Вернуть их будет нельзя.",
+      ok: "Да, очистить", cancel: "Отмена", danger: true,
+    });
+    if (yes) { Ornaments.clear(); updateMenu(); }
+  }, { danger: true });
+  Menu.add("full", "fullscreen", "Полный экран", toggleFullscreen, { section: "more" });
+  document.addEventListener("fullscreenchange", updateMenu);
+
+  function updateMenu() {
+    const n = Ornaments.list.length, q = Ornaments.queue.length;
+    Menu.setLabel("clear", null, n ? `${n}${q ? " + " + q + " ждут" : ""}` : "");
+    Menu.setLabel("full", document.fullscreenElement ? "Выйти из полного экрана" : "Полный экран");
+  }
+  Menu.onOpen = updateMenu;
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else (document.documentElement.requestFullscreen || (() => Promise.reject()))
+      .call(document.documentElement).catch(() => toast("Полный экран: нажмите клавишу F11"));
+  }
+
+  /* Сохранение ёлки картинкой: ёлка + шарики (+ гирлянда и звезда, если горят). */
+  async function saveTree() {
+    try {
+      const c = document.createElement("canvas");
+      c.width = Scene.width; c.height = Scene.height;
+      const g = c.getContext("2d");
+      g.drawImage(Scene.treeImg, 0, 0, c.width, c.height);
+      if (Scene.drawExtrasBelow) Scene.drawExtrasBelow(g);
+      Ornaments.drawTo(g);
+      if (Scene.drawExtrasAbove) Scene.drawExtrasAbove(g);
+      const blob = await new Promise((res) => c.toBlob(res, "image/png"));
+      if (!blob) throw new Error("no blob");
+      const a = document.createElement("a");
+      const d = new Date();
+      a.download = `yolka-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.png`;
+      a.href = URL.createObjectURL(blob);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      toast("Картинка ёлки сохранена в «Загрузки»");
+    } catch (e) {
+      console.warn(e);
+      toast("Не получилось сохранить картинку. Попробуйте открыть игру через сайт");
+    }
+  }
+
+  // ── Ёлка живёт только на время урока: спросить перед уходом ─────
+  window.addEventListener("beforeunload", (e) => {
+    if (Ornaments.list.length || Ornaments.queue.length) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  // Доступ для других частей (телефон, зажигание ёлки, музыка)
+  window.Board = { cfg, toast, addPhoto, addFiles, log, METHOD_TEXT, updateMenu };
 
   const params = new URLSearchParams(location.search);
 
