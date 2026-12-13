@@ -1,10 +1,11 @@
 /* Страница телефона учителя: пароль → съёмка листа → проверка света
-   и резкости → сжатие → отправка на доску напрямую (WebRTC). */
+   и резкости → телефон сам вырезает шарик и показывает его на ёлке
+   (с ползунком «Яркость рисунка») → отправка готового шарика на доску
+   напрямую (WebRTC). */
 (async function () {
   "use strict";
 
   // ── Параметры ───────────────────────────────────────────────────
-  const JPEG_QUALITY = 0.85;
   const SEND_TIMEOUT_MS = 40000;
   const DARK_LEVEL = 70;          // средняя яркость ниже — «темно»
   const BLUR_LEVEL = 14;          // резкость ниже — «размыто»
@@ -106,8 +107,15 @@
   });
   connect();
 
-  // ── Фото ────────────────────────────────────────────────────────
-  let photoBlob = null;
+  // ── Фото → готовый шарик ────────────────────────────────────────
+  /* Телефон сам вырезает шарик и показывает, каким он будет на ёлке.
+     На доску уходит уже готовый рисунок — ровно то, что видно на экране. */
+  let analysis = null, art = null, turn = 0, busy = false, again = false;
+  let milky = null;   // фон шарика: null — как решила программа, true — белый, false — прозрачный
+
+  // ветка ёлки для фона предпросмотра
+  const treeImg = new Image();
+  treeImg.src = cfg.treeImage || "assets/tree-plain.jpg";
 
   async function loadBitmap(file) {
     try { return await createImageBitmap(file, { imageOrientation: "from-image" }); }
@@ -121,18 +129,16 @@
     }
   }
 
-  /* Сжатие до photoMaxSidePx и JPEG 0.85, плюс оценка света и резкости. */
+  /* Уменьшаем фото до photoMaxSidePx (быстрее) и оцениваем свет и резкость. */
   async function prepare(file) {
     const bmp = await loadBitmap(file);
     const w0 = bmp.width || bmp.naturalWidth, h0 = bmp.height || bmp.naturalHeight;
     const k = Math.min(1, (cfg.photoMaxSidePx || 1600) / Math.max(w0, h0));
     const c = document.createElement("canvas");
     c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
-    const g = c.getContext("2d");
-    g.drawImage(bmp, 0, 0, c.width, c.height);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
     if (bmp.close) bmp.close();
-    const blob = await new Promise((res) => c.toBlob(res, "image/jpeg", JPEG_QUALITY));
-    return { blob, quality: measure(c) };
+    return { canvas: c, quality: measure(c) };
   }
 
   /* Яркость (среднее) и резкость (сильные перепады по Лапласу). */
@@ -158,16 +164,23 @@
     return { bright: sum / (w * h), sharp };
   }
 
+  const METHOD_NOTE = {
+    "markers-noorient": "Не видно белого окошка в левом верхнем квадрате. Если рисунок лёг боком — нажмите «Повернуть».",
+    circle: "Чёрные квадраты не найдены, шарик вырезан по кругу. Если вышло криво — переснимите так, чтобы все 4 квадрата были в кадре.",
+    center: "Не нашёл ни квадратов, ни круга — вырезал середину фото. Лучше переснять так, чтобы все 4 квадрата были в кадре.",
+  };
+
   async function onPicked(input) {
     const file = input.files && input.files[0];
     input.value = "";
     if (!file) return;
     show("stepSending");
-    document.querySelector("#stepSending .ph-msg").textContent = "Готовлю фото…";
+    document.querySelector("#stepSending .ph-msg").textContent = "Вырезаю шарик…";
     try {
       const r = await prepare(file);
-      photoBlob = r.blob;
-      $("preview").src = URL.createObjectURL(photoBlob);
+      analysis = await Cutout.analyze(r.canvas);
+      turn = 0; milky = null;
+      $("gain").value = analysis.autoGain;
       const q = $("quality");
       if (r.quality.bright < DARK_LEVEL) {
         q.textContent = "Темновато. Включите свет или сфотографируйте ещё раз";
@@ -176,18 +189,97 @@
         q.textContent = "Фото размыто. Держите телефон ровно и сфотографируйте ещё раз";
         q.hidden = false;
       } else q.hidden = true;
-      $("send").textContent = q.hidden ? "Отправить на ёлку" : "Всё равно отправить";
       show("stepPreview");
+      refresh();
     } catch (e) {
+      console.warn(e);
       done(false, "Не получилось открыть фото. Попробуйте ещё раз");
     }
   }
+
+  /* Пересчёт рисунка под текущую яркость (быстро) и перерисовка шарика. */
+  function refresh() {
+    if (!analysis) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    requestAnimationFrame(() => {
+      try {
+        const r = Cutout.finish(analysis, cfg, +$("gain").value, milky);
+        $("bgMilk").setAttribute("aria-pressed", String(r.milky));
+        $("bgClear").setAttribute("aria-pressed", String(!r.milky));
+        art = rotated(r.canvas, turn);
+        drawBall(art);
+        const notes = [];
+        if (r.empty) notes.push("Рисунок почти не виден. Сдвиньте ползунок «Яркость рисунка» вправо или переснимите при хорошем свете.");
+        if (METHOD_NOTE[r.method]) notes.push(METHOD_NOTE[r.method]);
+        $("cutInfo").textContent = notes.join(" ");
+        $("cutInfo").hidden = !notes.length;
+        $("send").textContent = r.empty ? "Всё равно отправить" : "Отправить на ёлку";
+      } finally {
+        busy = false;
+        if (again) { again = false; refresh(); }
+      }
+    });
+  }
+
+  function rotated(src, quarter) {
+    if (!quarter) return src;
+    const c = document.createElement("canvas");
+    c.width = src.height; c.height = src.width;
+    const g = c.getContext("2d");
+    g.translate(c.width / 2, c.height / 2);
+    g.rotate(quarter * Math.PI / 2);
+    g.drawImage(src, -src.width / 2, -src.height / 2);
+    return c;
+  }
+
+  /* Шарик на кусочке ёлки — как на доске. */
+  function drawBall(artCanvas) {
+    const cv = $("ball");
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const W = Math.max(200, Math.round(cv.clientWidth * dpr)), H = Math.max(200, Math.round(cv.clientHeight * dpr));
+    cv.width = W; cv.height = H;
+    const g = cv.getContext("2d");
+    const D = Math.min(W, H) * 0.52;
+    if (treeImg.complete && treeImg.naturalWidth) {
+      // участок середины ёлки; на нём шарик примерно в том же масштабе к веткам
+      const iw = treeImg.naturalWidth, ih = treeImg.naturalHeight;
+      const ballOnTree = ih * 0.79 * 0.065, crop = ballOnTree * (Math.min(W, H) / D);
+      const cx = iw * 0.5, cy = ih * 0.52;
+      g.save();
+      g.filter = `blur(${Math.round(2 * dpr)}px)`;
+      g.drawImage(treeImg, cx - crop * W / Math.min(W, H) / 2, cy - crop * H / Math.min(W, H) / 2,
+        crop * W / Math.min(W, H), crop * H / Math.min(W, H), -8, -8, W + 16, H + 16);
+      g.restore();
+    } else {
+      const gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.7);
+      gr.addColorStop(0, "#3b6a4a"); gr.addColorStop(1, "#1d3527");
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    }
+    const b = Ornaments.render(artCanvas, D);
+    const top = H * 0.56 - b.centerY;
+    g.drawImage(b.canvas, W / 2 - b.w / 2, top, b.w, b.h);
+  }
+  treeImg.onload = () => { if (art && !$("stepPreview").hidden) drawBall(art); };
+
   $("camera").addEventListener("change", (e) => onPicked(e.target));
   $("gallery").addEventListener("change", (e) => onPicked(e.target));
   $("retake").addEventListener("click", () => show("stepTake"));
+  $("gain").addEventListener("input", refresh);
+  $("rotate").addEventListener("click", () => { turn = (turn + 1) % 4; refresh(); });
+  $("bgMilk").addEventListener("click", () => { milky = true; refresh(); });
+  $("bgClear").addEventListener("click", () => { milky = false; refresh(); });
+  window.addEventListener("resize", () => { if (art && !$("stepPreview").hidden) drawBall(art); });
+
+  function toBlob(c) {
+    return new Promise((res) => c.toBlob((b) => {
+      if (b && b.type === "image/webp") res(b);
+      else c.toBlob(res, "image/png");                   // Safari не умеет webp
+    }, "image/webp", 0.92));
+  }
 
   $("send").addEventListener("click", async () => {
-    if (!photoBlob) return;
+    if (!art) return;
     if (!ready) {
       $("quality").textContent = "Нет связи с ёлкой. Подождите, подключаюсь…";
       $("quality").hidden = false;
@@ -197,17 +289,17 @@
     show("stepSending");
     document.querySelector("#stepSending .ph-msg").textContent = "Отправляю на ёлку…";
     const id = Date.now() + "-" + Math.random().toString(36).slice(2, 7);
-    const data = await photoBlob.arrayBuffer();
+    const blob = await toBlob(art);
+    const data = await blob.arrayBuffer();
     const answer = new Promise((resolve) => {
       waiting.set(id, resolve);
       setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); resolve({ ok: false, reason: "timeout" }); } }, SEND_TIMEOUT_MS);
     });
-    try { conn.send({ type: "photo", id, mime: "image/jpeg", data }); }
-    catch (e) { waiting.delete(id); done(false, "Не получилось отправить. Попробуйте ещё раз"); return; }
+    try { conn.send({ type: "ball", id, mime: blob.type, data, method: analysis.method }); }
+    catch (e) { waiting.delete(id); done(false, "Не получилось отправить. Попробуйте ещё раз", true); return; }
     const r = await answer;
     if (r.ok) done(true, "Готово! Смотрите на доску");
-    else if (r.reason === "empty") done(false, "Шарик получился слишком светлым. Попробуйте нарисовать ярче");
-    else if (r.reason === "lost" || r.reason === "timeout") done(false, "Связь потерялась, фото не дошло. Отправьте ещё раз", true);
+    else if (r.reason === "lost" || r.reason === "timeout") done(false, "Связь потерялась, шарик не дошёл. Отправьте ещё раз", true);
     else done(false, "Не получилось. Сфотографируйте лист ещё раз");
   });
 

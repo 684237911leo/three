@@ -43,6 +43,7 @@
     "markers-noorient": "по квадратам (верх листа не найден)",
     circle: "по кругу",
     center: "по центру фото",
+    phone: "на телефоне",
   };
 
   // ── Приём фото: обработка по очереди, чтобы не перегружать ноутбук ──
@@ -63,6 +64,31 @@
       } catch (e) {
         console.warn(e);
         toast("Не получилось открыть фото. Попробуйте другое");
+        return { ok: false, reason: "error" };
+      }
+    });
+    return chain;
+  }
+
+  /* Готовый шарик с телефона (картинка с прозрачностью): только повесить. */
+  function addBall(blob, source, method) {
+    chain = chain.then(async () => {
+      try {
+        const bmp = await createImageBitmap(blob);
+        const w = bmp.width, h = bmp.height;
+        if (w < 64 || h < 64 || w > 2048 || h > 2048) { bmp.close(); throw new Error("bad size"); }
+        const c = document.createElement("canvas");
+        c.width = c.height = Cutout.OUT;
+        c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+        bmp.close();
+        log.push({ time: new Date(), source, method: METHOD_TEXT[method] ? method : "phone", ms: 0, empty: false });
+        Menu.setLog(log, METHOD_TEXT);
+        Ornaments.add(c);
+        updateMenu();
+        return { ok: true };
+      } catch (e) {
+        console.warn(e);
+        toast("Шарик с телефона не открылся. Отправьте ещё раз");
         return { ok: false, reason: "error" };
       }
     });
@@ -192,7 +218,7 @@
   });
 
   // Доступ для других частей (телефон, зажигание ёлки, музыка)
-  window.Board = { cfg, toast, addPhoto, addFiles, log, METHOD_TEXT, updateMenu };
+  window.Board = { cfg, toast, addPhoto, addBall, addFiles, log, METHOD_TEXT, updateMenu };
 
   const params = new URLSearchParams(location.search);
 

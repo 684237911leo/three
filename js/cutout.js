@@ -21,7 +21,7 @@
     const DETECT_MAX = 1000;     // размер копии для поиска квадратов/круга
     const SUPER = 2;             // сглаживание при вырезании (2×2 выборки на пиксель)
     const INNER_MARGIN_MM = 2.5; // отступ внутрь от напечатанной линии круга
-    const EMPTY_INK = 0.03;      // меньше 3% «рисунка» — шарик слишком светлый
+    const EMPTY_INK = 0.01;      // меньше 1% «рисунка» — шарик слишком светлый
 
     // ---------- вспомогательное ----------
     function lumAt(d, i) { return 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; }
@@ -294,10 +294,11 @@
       };
     }
 
-    // ---------- главная функция ----------
-    function process(img, opts) {
+    // ---------- часть 1 (тяжёлая): найти лист, вырезать круг ----------
+    /* Возвращает nrm — цвет каждой точки круга, делённый на цвет бумаги
+       (1 = бумага), и d — насколько точка не похожа на бумагу (0 = бумага). */
+    function analyze(img, opts) {
       const sheet = opts.sheet;
-      const sens = opts.sensitivity == null ? 0.5 : opts.sensitivity;
       const G = grayDown(img, DETECT_MAX);
 
       // 1. Откуда брать пиксели: toImg(ux, uy) — точка единичного круга → пиксель фото
@@ -382,27 +383,100 @@
         }
         d[y * N + x] = s / n;
       }
+      return { nrm, d, size: N, method };
+    }
+
+    /* Расстояние каждой точки квадрата N×N от центра (считается один раз). */
+    let radiiCache = null;
+    function radii(N) {
+      if (radiiCache && radiiCache.N === N) return radiiCache.RR;
+      const RR = new Float32Array(N * N), R = N / 2;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) RR[y * N + x] = Math.hypot(x + 0.5 - R, y + 0.5 - R);
+      radiiCache = { N, RR };
+      return RR;
+    }
+
+    /* Размытие «коробкой» радиуса r по строкам и столбцам (на месте). */
+    function blur(a, N, r) {
+      const tmp = new Float32Array(N), k = 1 / (2 * r + 1);
+      for (let y = 0; y < N; y++) {
+        const o = y * N; let s = 0;
+        for (let x = -r; x <= r; x++) s += a[o + Math.min(N - 1, Math.max(0, x))];
+        for (let x = 0; x < N; x++) {
+          tmp[x] = s * k;
+          s += a[o + Math.min(N - 1, x + r + 1)] - a[o + Math.max(0, x - r)];
+        }
+        a.set(tmp, o);
+      }
+      for (let x = 0; x < N; x++) {
+        let s = 0;
+        for (let y = -r; y <= r; y++) s += a[Math.min(N - 1, Math.max(0, y)) * N + x];
+        for (let y = 0; y < N; y++) {
+          tmp[y] = s * k;
+          s += a[Math.min(N - 1, y + r + 1) * N + x] - a[Math.max(0, y - r) * N + x];
+        }
+        for (let y = 0; y < N; y++) a[y * N + x] = tmp[y];
+      }
+    }
+
+    // ---------- яркость рисунка ----------
+    /* Усиление g растягивает «непохожесть на бумагу» вокруг уровня шума
+       бумаги NOISE: шум бумаги не растёт, а бледные штрихи карандаша
+       становятся темнее и насыщеннее. g = 1 — без изменений. */
+    const NOISE = 0.05;
+    const boost = (e, g) => (g === 1 ? e : Math.min(1, Math.max(0, NOISE + g * (e - NOISE))));
+
+    /* Автоусиление: если самые сильные штрихи бледные (карандаш), поднимаем
+       их до уверенного цвета. Яркие рисунки (фломастер, гуашь) не трогаем. */
+    function autoGain(an, opts) {
+      const N = an.size, R = N / 2, d = an.d, vals = [];
+      let area = 0;
+      for (let y = 0; y < N; y += 2) for (let x = 0; x < N; x += 2) {
+        if (Math.hypot(x + 0.5 - R, y + 0.5 - R) > R - 8) continue;
+        area++;
+        const v = d[y * N + x];
+        if (v > NOISE + 0.035) vals.push(v);
+      }
+      if (vals.length < area * 0.004) return 1;          // почти пусто — нечего усиливать
+      vals.sort((a, b) => a - b);
+      const p90 = vals[Math.floor(vals.length * 0.9)];
+      return Math.round(Math.min(AUTO_MAX, Math.max(1, (AUTO_TARGET - NOISE) / (p90 - NOISE))) * 100) / 100;
+    }
+    const AUTO_TARGET = 0.5, AUTO_MAX = 3.5;
+    const COLOR_EXTRA = 2, DARKEN = 1.8, SAT_PER_GAIN = 0.8, CHROMA_R = 2;
+    const THICK_PER_GAIN = 3, THICK_MAX = 10, THICK_DENSITY = 3;  // утолщение линий (px из 512) и плотность
+
+    // ---------- часть 2 (быстрая): убрать бумагу ----------
+    function finish(an, opts) {
+      const N = an.size, R = N / 2, nrm0 = an.nrm, d0 = an.d;
+      const sens = opts.sensitivity == null ? 0.5 : opts.sensitivity;
+      const g = Math.max(1, Math.min(6, +opts.gain || 1));
+      const d = g === 1 ? d0 : new Float32Array(N * N);
+      const RR = radii(N);                             // расстояние каждой точки от центра
+      // у самого края круга (тень от напечатанной линии) яркость не усиливаем
+      const rimR = R - 3;
+      if (g !== 1) for (let p = 0; p < N * N; p++) d[p] = RR[p] > rimR ? d0[p] : boost(d0[p], g);
+      const gc = 1 + (g - 1) * COLOR_EXTRA;           // темноту линии — сильнее, чем прозрачность
+      const gs = 1 + (g - 1) * SAT_PER_GAIN;          // насыщенность цвета
       const tLo = 0.05 + 0.10 * sens, tHi = tLo + 0.10;
 
       // 5. Бумага — только то, что связано с краем круга (заливка от краёв).
       //    Светлые места внутри рисунка (белый мел, незакрашенное) остаются.
       const bg = new Uint8Array(N * N), st = new Int32Array(N * N);
       let sp = 0;
-      const inside = (x, y) => Math.hypot(x + 0.5 - R, y + 0.5 - R) < R - 1;
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-        const rr = Math.hypot(x + 0.5 - R, y + 0.5 - R);
-        if (rr < R - 1 && rr > R - 6) {
-          const p = y * N + x;
-          if (d[p] < tHi && !bg[p]) { bg[p] = 1; st[sp++] = p; }
-        }
+      for (let p = 0; p < N * N; p++) {
+        const rr = RR[p];
+        if (rr < R + 0.5 && rr > R - 6 && d[p] < tHi) { bg[p] = 1; st[sp++] = p; }
       }
+      const visit = (q) => {
+        if (!bg[q] && d[q] < tHi && RR[q] < R + 1) { bg[q] = 1; st[sp++] = q; }
+      };
       while (sp) {
-        const p = st[--sp], x = p % N, y = (p / N) | 0;
-        const nb = [x > 0 ? p - 1 : -1, x < N - 1 ? p + 1 : -1, y > 0 ? p - N : -1, y < N - 1 ? p + N : -1];
-        for (const q of nb) {
-          if (q < 0 || bg[q]) continue;
-          if (d[q] < tHi && inside(q % N, (q / N) | 0)) { bg[q] = 1; st[sp++] = q; }
-        }
+        const p = st[--sp], x = p % N;
+        if (x > 0) visit(p - 1);
+        if (x < N - 1) visit(p + 1);
+        if (p >= N) visit(p - N);
+        if (p < N * N - N) visit(p + N);
       }
 
       // 6. Прозрачность и цвет
@@ -413,33 +487,96 @@
         const t = Math.min(1, Math.max(0, (d[p] - tLo) / (tHi - tLo)));
         alpha[p] = t * t * (3 - 2 * t);
       }
+      // цвет рисунка без примеси бумаги (для полупрозрачных краёв)
+      const col = new Float32Array(N * N * 3);
+      // При усилении: темнота линии — из каждой точки, а оттенок — сглаженный
+      // по соседям. Иначе цветной шум фото (JPEG) на бледных штрихах
+      // превращается в розово-зелёные крапинки.
+      let M = null, Cs = null, Wt = null;
+      if (g !== 1 && an._chroma) ({ M, Cs, Wt } = an._chroma);   // не зависит от ползунка — считаем один раз
+      else if (g !== 1) {
+        M = new Float32Array(N * N); Wt = new Float32Array(N * N);
+        Cs = [0, 1, 2].map(() => new Float32Array(N * N));
+        for (let p = 0; p < N * N; p++) {
+          const i = p * 3;
+          const e0 = 1 - Math.min(1, nrm0[i]), e1 = 1 - Math.min(1, nrm0[i + 1]), e2 = 1 - Math.min(1, nrm0[i + 2]);
+          const m = (e0 + e1 + e2) / 3, w = Math.max(0, Math.max(e0, e1, e2) - NOISE);
+          M[p] = m; Wt[p] = w;
+          Cs[0][p] = (e0 - m) * w; Cs[1][p] = (e1 - m) * w; Cs[2][p] = (e2 - m) * w;
+        }
+        for (const ch of [Wt, Cs[0], Cs[1], Cs[2]]) { blur(ch, N, CHROMA_R); blur(ch, N, CHROMA_R); }
+        an._chroma = { M, Cs, Wt };
+      }
+      for (let p = 0; p < N * N; p++) {
+        const i = p * 3, strong = g !== 1 && RR[p] <= rimR;
+        const m2 = strong ? 1 - Math.pow(1 - boost(M[p], gc), DARKEN) : 0;   // средние тона — темнее
+        const wInv = strong && Wt[p] > 1e-4 ? gs / Wt[p] : 0;
+        for (let c = 0; c < 3; c++) {
+          let v = Math.min(1, nrm0[i + c]);
+          if (strong) v = 1 - Math.min(1, Math.max(0, m2 + Cs[c][p] * wInv));
+          if (bg[p] && alpha[p] > 0.02 && alpha[p] < 1) v = Math.max(0, Math.min(1, 1 - (1 - v) / alpha[p]));
+          col[i + c] = v;
+        }
+      }
+
+      // 7. Тонкие линии чуть толще (на маленьком шарике на доске иначе
+      //    штрих карандаша тоньше пикселя). Мягко: размываем рисунок и снова
+      //    делаем его плотным — зернистый штрих становится ровной линией,
+      //    а отдельные крупинки шума исчезают. Растёт только в сторону бумаги:
+      //    заливки и белые места внутри рисунка не меняются.
+      const t = g > 1 ? Math.min(THICK_MAX, (g - 1) * THICK_PER_GAIN) : 0;
+      if (t >= 1) {
+        const r1 = Math.max(1, Math.round(t / 2));
+        const pa = new Float32Array(N * N), pc = [0, 1, 2].map(() => new Float32Array(N * N));
+        for (let p = 0; p < N * N; p++) {
+          // самый край круга (тень от напечатанной линии) не утолщаем
+          const a = RR[p] < rimR ? alpha[p] : 0;
+          pa[p] = a;
+          for (let c = 0; c < 3; c++) pc[c][p] = col[p * 3 + c] * a;
+        }
+        for (const ch of [pa, pc[0], pc[1], pc[2]]) { blur(ch, N, r1); blur(ch, N, r1); }
+        for (let p = 0; p < N * N; p++) {
+          if (!bg[p] || pa[p] < 1e-4) continue;
+          const a2 = Math.min(1, pa[p] * THICK_DENSITY);
+          if (a2 <= alpha[p]) continue;
+          alpha[p] = a2;
+          for (let c = 0; c < 3; c++) col[p * 3 + c] = Math.min(1, pc[c][p] / pa[p]);
+        }
+      }
+
       let ink = 0, area = 0;
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-        const p = y * N + x, i = p * 3, o = p * 4;
+      for (let p = 0; p < N * N; p++) {
+        const o = p * 4;
         // мягкий край круга (2–3 пикселя)
-        const edge = Math.min(1, Math.max(0, (R - 0.5 - Math.hypot(x + 0.5 - R, y + 0.5 - R)) / 2.5));
+        const edge = Math.min(1, Math.max(0, (R - 0.5 - RR[p]) / 2.5));
         let a = alpha[p];
         if (edge > 0) { area++; ink += a; }
         a *= edge;
-        // цвет рисунка без примеси бумаги (для полупрозрачных краёв)
-        for (let c = 0; c < 3; c++) {
-          let v = Math.min(1, nrm[i + c]);
-          if (bg[p] && alpha[p] > 0.02 && alpha[p] < 1) v = Math.max(0, Math.min(1, 1 - (1 - v) / alpha[p]));
-          rgba[o + c] = Math.round(v * 255);
-        }
+        rgba[o] = Math.round(col[p * 3] * 255);
+        rgba[o + 1] = Math.round(col[p * 3 + 1] * 255);
+        rgba[o + 2] = Math.round(col[p * 3 + 2] * 255);
         rgba[o + 3] = Math.round(a * 255);
       }
       const inkRatio = ink / area;
-      return { rgba, size: N, method, inkRatio, empty: inkRatio < EMPTY_INK };
+      return { rgba, size: N, method: an.method, inkRatio, empty: inkRatio < EMPTY_INK, gain: g };
+    }
+
+    /* Всё сразу (для доски): анализ, автоусиление, готовый рисунок. */
+    function process(img, opts) {
+      const an = analyze(img, opts);
+      const gain = opts.gain || autoGain(an, opts);
+      return finish(an, Object.assign({}, opts, { gain }));
     }
 
     const OUT_SIZE = 512;
-    return { process };
+    return { analyze, finish, autoGain, process };
   }
 
-  // ── Запуск: Web Worker, а если нельзя — на странице ─────────────
+  // ── Запуск: тяжёлая часть в Web Worker, а если нельзя — на странице ──
   let worker = null, workerFailed = false, jobId = 0;
   const pending = new Map();
+  let localCore = null;
+  const core = () => localCore || (localCore = CUTOUT_CORE());
 
   function getWorker() {
     if (worker || workerFailed) return worker;
@@ -447,8 +584,8 @@
       const src = `const core = (${CUTOUT_CORE.toString()})();
         onmessage = (e) => {
           try {
-            const r = core.process(e.data.img, e.data.opts);
-            postMessage({ id: e.data.id, r }, [r.rgba.buffer]);
+            const r = core.analyze(e.data.img, e.data.opts);
+            postMessage({ id: e.data.id, r }, [r.nrm.buffer, r.d.buffer]);
           } catch (err) { postMessage({ id: e.data.id, error: String(err) }); }
         };`;
       worker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
@@ -465,28 +602,23 @@
     return worker;
   }
 
-  let localCore = null;
-  function runLocal(img, opts) {
-    if (!localCore) localCore = CUTOUT_CORE();
-    return localCore.process(img, opts);
-  }
-
-  function runCore(img, opts) {
+  function runAnalyze(img, opts) {
     const w = getWorker();
-    if (!w) return Promise.resolve(runLocal(img, opts));
+    if (!w) return Promise.resolve(core().analyze(img, opts));
     return new Promise((resolve, reject) => {
       const id = ++jobId;
       // копия на случай, если Worker упадёт и придётся считать на странице
       const backup = { width: img.width, height: img.height, data: img.data.slice() };
-      pending.set(id, { resolve, reject, fallback: () => resolve(runLocal(backup, opts)) });
+      pending.set(id, { resolve, reject, fallback: () => resolve(core().analyze(backup, opts)) });
       w.postMessage({ id, img, opts }, [img.data.buffer]);
     });
   }
 
-  /* Загрузка фото (File/Blob) в пиксели, с уменьшением до SOURCE_MAX. */
+  /* Загрузка фото (File/Blob или готовый canvas) в пиксели, с уменьшением до SOURCE_MAX. */
   async function decode(blob) {
     let bmp;
-    try {
+    if (!(blob instanceof Blob)) bmp = blob;
+    else try {
       bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });
     } catch (e) {
       bmp = await new Promise((res, rej) => {
@@ -503,29 +635,66 @@
     c.width = w; c.height = h;
     const g = c.getContext("2d", { willReadFrequently: true });
     g.drawImage(bmp, 0, 0, w, h);
-    if (bmp.close) bmp.close();
+    if (bmp.close && bmp !== blob) bmp.close();
     const id = g.getImageData(0, 0, w, h);
     return { width: w, height: h, data: id.data };
   }
 
-  /* Главный вызов: фото → { canvas (512×512, прозрачность), method, empty }.
-     method: "markers" — нашли 4 квадрата; "markers-noorient" — квадраты есть,
-     окошко не видно; "circle" — нашли круг; "center" — вырезано по центру. */
-  async function process(blob, cfg) {
-    const t0 = performance.now();
-    const img = await decode(blob);
+  function sheetInfo() {
     const S = window.SHEET;
-    const sheet = {
+    return {
       w: S.w, h: S.h, marker: S.marker, circle: S.circle, caption: S.caption,
       markerCenters: S.markerCenters,
       markerSpanRatio: (S.markerCenters[1].x - S.markerCenters[0].x) / (S.markerCenters[3].y - S.markerCenters[0].y),
     };
-    const r = await runCore(img, { sheet, sensitivity: cfg ? cfg.paperRemovalSensitivity : 0.5 });
+  }
+
+  function toCanvas(r) {
     const c = document.createElement("canvas");
     c.width = c.height = r.size;
     c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.rgba.buffer || r.rgba), r.size, r.size), 0, 0);
-    return { canvas: c, method: r.method, empty: r.empty, inkRatio: r.inkRatio, ms: Math.round(performance.now() - t0) };
+    return c;
   }
 
-  window.Cutout = { process, OUT, _core: CUTOUT_CORE };
+  /* Часть 1: фото → разбор (лист найден, круг вырезан, бумага ещё не убрана).
+     method: "markers" — нашли 4 квадрата; "markers-noorient" — квадраты есть,
+     окошко не видно; "circle" — нашли круг; "center" — вырезано по центру. */
+  async function analyze(photo) {
+    const t0 = performance.now();
+    const img = await decode(photo);
+    const an = await runAnalyze(img, { sheet: sheetInfo() });
+    an.autoGain = core().autoGain(an, {});
+    an.ms = Math.round(performance.now() - t0);
+    return an;
+  }
+
+  /* Часть 2 (быстро, можно на каждый сдвиг ползунка): разбор → готовый рисунок
+     512×512 с прозрачностью. gain — яркость рисунка (1 — как есть).
+     milky — белый «матовый» фон шарика вместо прозрачного (null — сам решит:
+     белый нужен бледным рисункам линиями, иначе они теряются на тёмной ёлке). */
+  function finish(an, cfg, gain, milky) {
+    const r = core().finish(an, { sensitivity: cfg ? cfg.paperRemovalSensitivity : 0.5, gain: gain || an.autoGain });
+    const auto = r.inkRatio < MILKY_INK && (gain || an.autoGain) > MILKY_GAIN;
+    const useMilky = milky == null ? auto : !!milky;
+    const c = toCanvas(r);
+    if (useMilky) {
+      const g = c.getContext("2d"), R = c.width / 2;
+      g.globalCompositeOperation = "destination-over";
+      g.fillStyle = MILKY_COLOR;
+      g.beginPath(); g.arc(R, R, R - 0.5, 0, Math.PI * 2); g.fill();
+    }
+    return { canvas: c, method: an.method, empty: r.empty, inkRatio: r.inkRatio, gain: r.gain, milky: useMilky, milkyAuto: auto };
+  }
+  const MILKY_INK = 0.1, MILKY_GAIN = 1.2, MILKY_COLOR = "rgba(250, 250, 246, 0.93)";
+
+  /* Всё сразу (доска, фото из файла): с автоматической яркостью. */
+  async function process(photo, cfg) {
+    const an = await analyze(photo);
+    const t1 = performance.now();
+    const r = finish(an, cfg);
+    r.ms = an.ms + Math.round(performance.now() - t1);
+    return r;
+  }
+
+  window.Cutout = { process, analyze, finish, OUT, _core: CUTOUT_CORE };
 })();

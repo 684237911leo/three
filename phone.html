@@ -36,12 +36,29 @@
       </label>
     </section>
 
-    <!-- 2. Предпросмотр -->
+    <!-- 2. Предпросмотр: каким шарик будет на ёлке -->
     <section id="stepPreview" class="ph-step" hidden>
-      <img id="preview" class="ph-preview" alt="Фото листа">
+      <p class="ph-msg ph-msg-sm">Так шарик будет висеть на ёлке</p>
+      <canvas id="ball" class="ph-ball" role="img" aria-label="Шарик на ёлке"></canvas>
+      <div class="ph-range">
+        <label for="gain">Яркость рисунка</label>
+        <input type="range" id="gain" min="1" max="5" step="0.05" value="1">
+        <div class="ph-range-ends" aria-hidden="true"><span>как есть</span><span>ярче и толще</span></div>
+      </div>
+      <div class="ph-seg" role="group" aria-labelledby="bgLabel">
+        <span id="bgLabel" class="ph-seg-label">Фон шарика</span>
+        <div class="ph-seg-btns">
+          <button class="ph-seg-btn" id="bgClear" aria-pressed="true">Прозрачный</button>
+          <button class="ph-seg-btn" id="bgMilk" aria-pressed="false">Белый</button>
+        </div>
+      </div>
+      <p id="cutInfo" class="ph-warn" hidden></p>
       <p id="quality" class="ph-warn" hidden></p>
       <button class="btn btn-primary ph-big" id="send">Отправить на ёлку</button>
-      <button class="btn ph-big" id="retake">Переснять</button>
+      <div class="ph-row">
+        <button class="btn ph-mid" id="retake">Переснять</button>
+        <button class="btn ph-mid" id="rotate">↻ Повернуть</button>
+      </div>
     </section>
 
     <!-- 3. Отправка -->
@@ -66,6 +83,9 @@
 
   <script src="js/auth.js"></script>
   <script src="js/config.js"></script>
+  <script src="js/sheet.js"></script>
+  <script src="js/cutout.js"></script>
+  <script src="js/ornaments.js"></script>
   <script src="js/vendor/peerjs.min.js"></script>
   <script src="js/phone.js"></script>
 </body>

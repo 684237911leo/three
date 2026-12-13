@@ -133,6 +133,19 @@
         }
         const r = await Board.addPhoto(new Blob([data], { type: msg.mime || "image/jpeg" }), "phone");
         send({ type: "done", id: msg.id, ok: !!(r && r.ok), reason: r && r.reason });
+        return;
+      }
+      // готовый шарик: телефон уже вырезал рисунок и показал его учителю
+      if (msg.type === "ball") {
+        if (!authed) { send({ type: "denied" }); return; }
+        const data = msg.data;
+        const mime = msg.mime === "image/webp" ? "image/webp" : "image/png";
+        if (!data || !(data.byteLength > 0) || data.byteLength > 8e6) {
+          send({ type: "done", id: msg.id, ok: false, reason: "error" });
+          return;
+        }
+        const r = await Board.addBall(new Blob([data], { type: mime }), "phone", msg.method);
+        send({ type: "done", id: msg.id, ok: !!(r && r.ok), reason: r && r.reason });
       }
     });
     const gone = () => { Link.phones.delete(conn); Link.onChange && Link.onChange(); };
