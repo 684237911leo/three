@@ -177,11 +177,38 @@
       if (Ornaments.onFull) Ornaments.onFull(Ornaments.queue.length);
       return null;
     }
-    const slot = free[Math.floor(Math.random() * free.length)];
+    const slot = pickEvenSlot(free);
     const o = place(art, slot, opts.instant);
     if (Ornaments.freeSlots().length === 0 && Ornaments.onFull) Ornaments.onFull(0);
     return o;
   };
+
+  /* Выбор места так, чтобы ёлка была наряжена равномерно при любом
+     количестве шариков (20, 25, 30…): берём свободное место, вокруг
+     которого больше всего пустоты (дальше всего от занятых), а среди
+     почти одинаково хороших мест выбираем случайно — порядок каждый
+     раз немного разный, но без кучек и дыр. */
+  const EVEN_TOLERANCE = 0.85;   // «почти одинаково хорошие» — не хуже 85% от лучшего
+
+  function pickEvenSlot(free) {
+    const W = Scene.width, H = Scene.height;
+    const busy = Ornaments.list.map((o) => Slots.points[o.slot]);
+    if (!busy.length) {
+      // первый шарик — в среднюю часть ёлки
+      const mid = free.filter((i) => Slots.points[i].y > 0.4 && Slots.points[i].y < 0.7);
+      const pool = mid.length ? mid : free;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+    const score = free.map((i) => {
+      const p = Slots.points[i];
+      let m = Infinity;
+      for (const q of busy) m = Math.min(m, Math.hypot((p.x - q.x) * W, (p.y - q.y) * H));
+      return m;
+    });
+    const best = Math.max(...score);
+    const good = free.filter((_, k) => score[k] >= best * EVEN_TOLERANCE);
+    return good[Math.floor(Math.random() * good.length)];
+  }
 
   function place(art, slot, instant) {
     const p = Slots.points[slot];

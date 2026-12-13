@@ -15,9 +15,10 @@
       setTimeout(() => Ornaments.add(Ornaments.demoArt(i + 1)), 400 + i * 450);
     }
   }
-  // ?demo=all — сразу все места (проверить раскладку)
-  if (params.get("demo") === "all") {
-    for (let i = 0; i < Slots.points.length; i++) {
+  // ?demo=all — сразу все места; ?demo=25 — сразу 25 шариков (проверить равномерность)
+  const demoN = params.get("demo") === "all" ? Slots.points.length : parseInt(params.get("demo"), 10);
+  if (demoN > 1) {
+    for (let i = 0; i < demoN; i++) {
       Ornaments.add(Ornaments.demoArt(i + 1), { instant: true });
     }
   }
