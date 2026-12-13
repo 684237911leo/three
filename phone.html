@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#22344f">
   <title>Ёлка — фото с телефона</title>
+  <link rel="icon" type="image/png" href="assets/phone-favicon.png">
+  <link rel="apple-touch-icon" href="assets/phone-apple-touch-icon.png">
+  <script>if (location.protocol !== "file:") document.write('<link rel="manifest" href="phone.webmanifest">');</script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="phone">
@@ -34,6 +37,7 @@
         <input type="file" id="gallery" accept="image/*" hidden>
         Выбрать готовое фото
       </label>
+      <button class="ph-link ph-link-btn" id="otherTree" type="button">Другая ёлка? Ввести код</button>
     </section>
 
     <!-- 2. Предпросмотр: каким шарик будет на ёлке -->
@@ -74,10 +78,14 @@
       <button class="btn btn-primary ph-big" id="again">Отправить ещё</button>
     </section>
 
-    <!-- Нет комнаты в адресе -->
+    <!-- Код ёлки: если страница открыта не по QR-коду (например, из приложения) -->
     <section id="stepNoRoom" class="ph-step" hidden>
-      <p class="ph-msg">Откройте эту страницу через QR-код на доске.</p>
-      <p class="ph-hint">QR-код в левом нижнем углу ёлки. Если его не видно — на доске откройте меню и нажмите «Показать QR-код».</p>
+      <p class="ph-msg">Подключение к ёлке</p>
+      <p class="ph-hint">Введите <b>код ёлки</b> — 8 цифр под QR-кодом в левом нижнем углу доски. Ввести нужно один раз: дальше телефон подключится сам.</p>
+      <input id="codeInput" class="ph-code" type="text" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="0000 0000" aria-label="Код ёлки">
+      <p id="codeErr" class="ph-warn" hidden></p>
+      <button class="btn btn-primary ph-big" id="codeGo">Подключиться</button>
+      <p class="ph-hint ph-small">Можно и без кода: отсканируйте QR-код на доске камерой телефона. Если QR-кода не видно — на доске откройте меню и нажмите «Показать QR-код».</p>
     </section>
   </main>
 

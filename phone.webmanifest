@@ -1,0 +1,31 @@
+{
+  "id": "./phone.html",
+  "name": "Ёлка — фото с телефона",
+  "short_name": "Ёлка фото",
+  "description": "Телефон учителя: сфотографировать рисунок и отправить шарик на ёлку",
+  "lang": "ru",
+  "start_url": "./phone.html",
+  "scope": "./phone.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#22344f",
+  "theme_color": "#22344f",
+  "icons": [
+    {
+      "src": "assets/phone-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/phone-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/phone-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

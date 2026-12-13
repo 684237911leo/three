@@ -1,0 +1,17 @@
+{
+  "id": "./index.html",
+  "name": "Ёлка из детских рисунков",
+  "short_name": "Ёлка",
+  "description": "Ёлка для интерактивной доски: детские рисунки становятся шариками",
+  "lang": "ru",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1d3150",
+  "theme_color": "#1d3150",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

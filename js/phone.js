@@ -19,13 +19,52 @@
     el.className = "ph-status" + (kind ? " " + kind : "");
   }
 
+  // ── Какая ёлка: из QR-кода, из памяти телефона или по коду ─────
+  const ROOM_STORE = "yolka-room";   // телефон помнит только номер ёлки
+  const validRoom = (r) => /^yolka-[a-z0-9]{6,24}$/.test(r || "");
+  const remember = (r) => { try { localStorage.setItem(ROOM_STORE, r); } catch (e) { /* ignore */ } };
   const params = new URLSearchParams(location.search);
-  const room = params.get("room");
-  if (!room) { show("stepNoRoom"); status("Нет QR-кода", "warn"); return; }
+  let room = params.get("room");
+  if (validRoom(room)) remember(room);
+  else { try { room = localStorage.getItem(ROOM_STORE); } catch (e) { room = null; } }
+  if (!validRoom(room)) room = null;
 
   const key = await Auth.require("phone", { subtitle: "Пароль для телефона учителя" });
   const cfg = await window.loadYolkaConfig();
   if (params.get("ps")) cfg.peerServer = params.get("ps");
+
+  /* Форма «Код ёлки». Возвращает номер комнаты. */
+  function askCode(prefill) {
+    show("stepNoRoom");
+    status("Нужен код ёлки", "warn");
+    const input = $("codeInput"), err = $("codeErr");
+    input.value = prefill || "";
+    err.hidden = true;
+    setTimeout(() => input.focus(), 50);
+    return new Promise((resolve) => {
+      const go = () => {
+        const digits = input.value.replace(/\D/g, "");
+        if (digits.length !== 8) {
+          err.textContent = "Код — это 8 цифр. Он написан под QR-кодом на доске";
+          err.hidden = false;
+          input.focus();
+          return;
+        }
+        $("codeGo").onclick = null; input.onkeydown = null;
+        resolve("yolka-" + digits);
+      };
+      $("codeGo").onclick = go;
+      input.onkeydown = (e) => { if (e.key === "Enter") go(); };
+      input.oninput = () => {               // 1234 5678 — легче сверять с доской
+        const d = input.value.replace(/\D/g, "").slice(0, 8);
+        input.value = d.length > 4 ? d.slice(0, 4) + " " + d.slice(4) : d;
+      };
+    });
+  }
+  const codeOf = (r) => (/^yolka-(\d{8})$/.exec(r || "") || [])[1] || "";
+  const fmtCode = (c) => (c ? c.slice(0, 4) + " " + c.slice(4) : "");
+
+  if (!room) { room = await askCode(); remember(room); show("stepTake"); }
 
   // ── Связь с доской ──────────────────────────────────────────────
   let peer = null, conn = null, ready = false, backoff = 1500, retryTimer = 0;
@@ -58,7 +97,8 @@
     });
     peer.on("error", (err) => {
       if (err && err.type === "peer-unavailable") {
-        status("Ёлка на доске не найдена. Проверьте, что ёлка открыта, или отсканируйте QR-код заново", "warn");
+        const c = codeOf(room);
+        status(c ? `Ёлка с кодом ${fmtCode(c)} не найдена. Откройте ёлку на доске` : "Ёлка на доске не найдена. Проверьте, что ёлка открыта, или отсканируйте QR-код заново", "warn");
       } else {
         status("Связь с ёлкой потерялась. Подключаюсь снова…", "warn");
       }
@@ -99,6 +139,15 @@
       if (fn) { waiting.delete(msg.id); fn(msg); }
     }
   }
+
+  // другая ёлка (другая доска или код поменялся)
+  $("otherTree").addEventListener("click", async () => {
+    const r = await askCode(fmtCode(codeOf(room)));
+    room = r; remember(room);
+    show("stepTake");
+    backoff = 1500;
+    connect();
+  });
 
   window.addEventListener("online", () => { if (!ready) connect(); });
   document.addEventListener("visibilitychange", () => {

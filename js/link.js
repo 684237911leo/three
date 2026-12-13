@@ -1,16 +1,19 @@
 /* Связь доски с телефоном учителя (нужен интернет).
    Доска создаёт «комнату» через публичный сервер PeerJS и показывает QR-код
-   на phone.html?room=…. Фото идёт НАПРЯМУЮ с телефона на доску (WebRTC,
-   шифрование DTLS) и нигде не сохраняется. Телефон сначала доказывает,
-   что знает пароль, — без этого доска фото не принимает.
+   на phone.html?room=… и «код ёлки» из 8 цифр. Код постоянный для этого
+   компьютера: телефон (или приложение на телефоне) вводит его один раз
+   и дальше подключается сам. Фото идёт НАПРЯМУЮ с телефона на доску
+   (WebRTC, шифрование DTLS) и нигде не сохраняется. Телефон сначала
+   доказывает, что знает пароль, — без этого доска фото не принимает.
    Без интернета всё это тихо выключается, а в меню появляется подсказка. */
 (function () {
   "use strict";
 
   const RETRY_OFFLINE_MS = 15000;   // как часто пробовать снова без интернета
-  const ROOM_STORE = "yolka-room";  // номер комнаты живёт до закрытия вкладки
+  const CODE_STORE = "yolka-code";  // код ёлки этого компьютера (только номер, никаких рисунков)
+  const ID_TRIES = 6;               // сколько раз ждать, пока сервер отпустит код после перезагрузки
 
-  const Link = { online: false, phones: new Set(), qrVisible: true, url: "" };
+  const Link = { online: false, phones: new Set(), qrVisible: true, url: "", code: "" };
   let peer = null, cfg = null, roomId = "", qrCard = null, retryTimer = 0, idTries = 0;
 
   function randomId(n) {
@@ -19,9 +22,15 @@
     crypto.getRandomValues(a);
     return [...a].map((x) => abc[x % abc.length]).join("");
   }
-  function ss(name, value) {
-    try { if (value === undefined) return sessionStorage.getItem(name); sessionStorage.setItem(name, value); }
+  function ls(name, value) {
+    try { if (value === undefined) return localStorage.getItem(name); localStorage.setItem(name, value); }
     catch (e) { return null; }
+  }
+  /* 8 случайных цифр, первая не ноль. */
+  function newCode() {
+    const a = new Uint32Array(8);
+    crypto.getRandomValues(a);
+    return [...a].map((x, i) => (i === 0 ? 1 + (x % 9) : x % 10)).join("");
   }
 
   /* Настройки сервера PeerJS: "default" — публичный, иначе "host:port/path". */
@@ -47,8 +56,10 @@
   Link.init = function (config) {
     cfg = config;
     if (!window.Peer) { setOffline("no-lib"); return; }
-    roomId = ss(ROOM_STORE) || "yolka-" + randomId(14);
-    ss(ROOM_STORE, roomId);
+    let code = ls(CODE_STORE);
+    if (!/^\d{8}$/.test(code || "")) { code = newCode(); ls(CODE_STORE, code); }
+    Link.code = code;
+    roomId = "yolka-" + code;
     buildQrCard();
     start();
     window.addEventListener("online", () => { if (!Link.online) restart(0); });
@@ -76,8 +87,10 @@
     peer.on("error", (err) => {
       const t = err && err.type;
       if (t === "unavailable-id") {
-        // после обновления страницы старая комната ещё «занята» несколько секунд
-        if (++idTries > 4) { roomId = "yolka-" + randomId(14); ss(ROOM_STORE, roomId); idTries = 0; }
+        // после обновления страницы код ещё «занят» несколько секунд; если занят
+        // долго — ёлка открыта во второй вкладке: тогда эта вкладка берёт
+        // временный номер (работает только по QR-коду)
+        if (++idTries > ID_TRIES) { roomId = "yolka-t" + randomId(14); Link.code = ""; idTries = 0; }
         restart(3000);
       } else if (t === "peer-unavailable" || t === "webrtc") {
         // ошибка отдельного соединения — не страшно
@@ -161,12 +174,16 @@
     qrCard.innerHTML = `
       <button class="qr-hide" aria-label="Скрыть QR-код">${uiIcon("close")}</button>
       <div class="qr-code"></div>
-      <div class="qr-caption">Телефон учителя</div>`;
+      <div class="qr-caption">Телефон учителя</div>
+      <div class="qr-pin" title="Код ёлки — для приложения на телефоне"></div>`;
     qrCard.querySelector(".qr-hide").addEventListener("click", () => Link.toggleQr(false));
     document.body.appendChild(qrCard);
   }
 
   function drawQr(text) {
+    const pin = qrCard.querySelector(".qr-pin");
+    pin.textContent = Link.code ? "код " + Link.code.slice(0, 4) + " " + Link.code.slice(4) : "";
+    pin.hidden = !Link.code;
     if (!window.qrcode) return;
     const q = qrcode(0, "M");
     q.addData(text);
