@@ -4,7 +4,7 @@
   const cfg = await window.loadYolkaConfig();
   window.YOLKA_CONFIG = cfg;
   await Scene.init(cfg);
-  await Slots.init(Scene.treeImg, cfg);
+  await Slots.init(cfg);
   Ornaments.init(Scene.stage, cfg);
 
   const params = new URLSearchParams(location.search);

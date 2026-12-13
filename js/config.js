@@ -5,7 +5,7 @@
    заменяют эти. */
 window.YOLKA_DEFAULTS = {
   slotsCount: 35,              // сколько мест на ёлке
-  ornamentSizePercent: 8,      // диаметр шарика, % от высоты ёлки
+  ornamentSizePercent: 6.5,    // диаметр шарика, % от высоты ёлки
   showEmptySlotHints: true,    // еле заметные точки на свободных местах
   snow: true,                  // падающий снег
   snowCount: 100,              // сколько снежинок (не больше 120)
