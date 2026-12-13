@@ -52,3 +52,32 @@ body.board {
   pointer-events: none;
   z-index: 5;
 }
+
+#fx {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* ── Шарики и места ───────────────────────────────────── */
+.ornament {
+  position: absolute;
+  will-change: transform;
+  cursor: pointer;
+}
+.ornament canvas { display: block; pointer-events: none; }
+
+/* Еле заметная точка свободного места */
+.slot-hint {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 225, 0.75) 0%, rgba(255, 250, 225, 0) 70%);
+  pointer-events: none;
+  z-index: 2;
+}
