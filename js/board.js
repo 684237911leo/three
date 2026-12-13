@@ -1,6 +1,7 @@
 /* Логика доски: запуск сцены, мест и шариков, приём фото. */
 (async function () {
   "use strict";
+  await Auth.require("board");          // пароль учителя (до закрытия вкладки)
   const cfg = await window.loadYolkaConfig();
   window.YOLKA_CONFIG = cfg;
   await Scene.init(cfg);
