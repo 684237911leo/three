@@ -109,3 +109,41 @@ body.board {
   color: var(--accent-ink);
 }
 .btn-primary:hover { background: #285c3b; }
+
+/* ── Сообщение на доске ───────────────────────────────── */
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 6vh;
+  transform: translate(-50%, 20px);
+  max-width: min(80vw, 900px);
+  padding: 22px 36px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: 600 clamp(20px, 2.2vw, 30px)/1.3 var(--font);
+  text-align: center;
+  box-shadow: 0 10px 40px rgba(10, 25, 50, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 50;
+  transition: opacity 300ms ease-out, transform 300ms ease-out;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Подсветка при перетаскивании файла на доску */
+body.board.dragging::after {
+  content: "Отпустите фото — оно повиснет на ёлке";
+  position: fixed;
+  inset: 3vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 6px dashed rgba(255, 255, 255, 0.85);
+  border-radius: 32px;
+  background: rgba(20, 40, 70, 0.35);
+  color: #fff;
+  font: 700 clamp(24px, 3vw, 40px)/1.2 var(--font);
+  z-index: 40;
+  pointer-events: none;
+}
