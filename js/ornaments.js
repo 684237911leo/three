@@ -261,6 +261,20 @@
     return !!o;
   };
 
+  /* После смены мест: перевешиваем шарики на те же номера мест
+     (если места не стало — шарик ждёт в очереди). */
+  Ornaments.relayout = function () {
+    const items = Ornaments.list.map((o) => ({ art: o.art, slot: o.slot }));
+    Ornaments.list.forEach((o) => o.el.remove());
+    Ornaments.list = [];
+    const extra = [];
+    items.forEach((it) => { if (it.slot < Slots.points.length) place(it.art, it.slot, true); else extra.push(it.art); });
+    Ornaments.queue = extra.concat(Ornaments.queue);
+    Ornaments.buildHints();
+    // свободные места занимаем из очереди
+    while (Ornaments.queue.length && Ornaments.freeSlots().length) place(Ornaments.queue.shift(), pickEvenSlot(Ornaments.freeSlots()), true);
+  };
+
   Ornaments.clear = function () {
     Ornaments.list.forEach((o) => o.el.remove());
     Ornaments.list = [];

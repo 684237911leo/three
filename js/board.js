@@ -5,6 +5,7 @@
   const cfg = await window.loadYolkaConfig();
   window.YOLKA_CONFIG = cfg;
   await Scene.init(cfg);
+  Slots.editorPoints = Editor.loadSaved();   // места, расставленные учителем раньше
   await Slots.init(cfg);
   Ornaments.init(Scene.stage, cfg);
   Lights.init();
@@ -133,6 +134,7 @@
   Menu.addSlider("sfxVol", "Громкость звонов", Sound.sfxVol, (v) => Sound.setSfxVolume(v), { section: "more" });
   Menu.add("mute", "volume", "Выключить звук", () => { Sound.setMuted(!Sound.muted); updateMenu(); }, { section: "more", keepOpen: true });
   Menu.add("full", "fullscreen", "Полный экран", toggleFullscreen, { section: "more" });
+  Menu.add("slots", "slots", "Настроить места на ёлке", () => Editor.open(), { section: "more" });
   document.addEventListener("fullscreenchange", updateMenu);
 
   function updateMenu() {
@@ -141,6 +143,7 @@
     Menu.setLabel("full", document.fullscreenElement ? "Выйти из полного экрана" : "Полный экран");
     Menu.setLabel("light", Lights.on ? "Погасить ёлку" : "Зажечь ёлку");
     Menu.items.qr.hidden = !Link.online;
+    Menu.setLabel("slots", null, Slots.source === "editor" ? `свои: ${Slots.points.length}` : `${Slots.points.length}`);
     Menu.setLabel("music", Sound.musicOn ? "Музыка: включена" : "Музыка: выключена");
     Menu.setLabel("mute", Sound.muted ? "Включить звук" : "Выключить весь звук");
     Menu.setLabel("qr", Link.qrVisible ? "Скрыть QR-код" : "Показать QR-код",

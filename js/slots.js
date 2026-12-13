@@ -85,5 +85,6 @@
     return Slots.points;
   };
 
+  Slots.BUILTIN = POINTS;
   window.Slots = Slots;
 })();
