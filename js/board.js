@@ -119,6 +119,7 @@
     });
     if (yes) { Ornaments.clear(); updateMenu(); }
   }, { danger: true });
+  Menu.add("qr", "qr", "Скрыть QR-код", () => Link.toggleQr(), { section: "more" });
   Menu.add("full", "fullscreen", "Полный экран", toggleFullscreen, { section: "more" });
   document.addEventListener("fullscreenchange", updateMenu);
 
@@ -127,8 +128,15 @@
     Menu.setLabel("clear", null, n ? `${n}${q ? " + " + q + " ждут" : ""}` : "");
     Menu.setLabel("full", document.fullscreenElement ? "Выйти из полного экрана" : "Полный экран");
     Menu.setLabel("light", Lights.on ? "Погасить ёлку" : "Зажечь ёлку");
+    Menu.items.qr.hidden = !Link.online;
+    Menu.setLabel("qr", Link.qrVisible ? "Скрыть QR-код" : "Показать QR-код",
+      Link.phones.size ? `телефонов: ${Link.phones.size}` : "");
   }
   Menu.onOpen = updateMenu;
+
+  // Телефон учителя по QR-коду (если есть интернет)
+  Link.onChange = updateMenu;
+  Link.init(cfg);
 
   function toggleFullscreen() {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});

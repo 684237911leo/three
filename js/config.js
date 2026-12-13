@@ -15,6 +15,7 @@ window.YOLKA_DEFAULTS = {
   paperRemovalSensitivity: 0.5,// насколько смело убирать бумагу 0..1
   photoMaxSidePx: 1600,        // до какого размера телефон сжимает фото
   peerServer: "default",       // брокер PeerJS ("default" = публичный)
+  publicUrl: "https://684237911leo.github.io/three/", // адрес сайта (для QR, если доска открыта с диска)
   treeImage: "assets/tree-plain.jpg"
 };
 

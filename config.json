@@ -10,5 +10,6 @@
   "paperRemovalSensitivity": 0.5,
   "photoMaxSidePx": 1600,
   "peerServer": "default",
+  "publicUrl": "https://684237911leo.github.io/three/",
   "treeImage": "assets/tree-plain.jpg"
 }

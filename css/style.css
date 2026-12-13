@@ -399,3 +399,101 @@ body.lit .ornament canvas { filter: brightness(0.9); }
   40%, 80% { transform: translateX(10px); }
 }
 @media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+
+/* ── QR-код на доске ──────────────────────────────────── */
+.qr-card {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  padding: 12px 12px 10px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 30px rgba(10, 25, 50, 0.25);
+  z-index: 20;
+  text-align: center;
+}
+.qr-card[hidden] { display: none; }
+.qr-code svg { display: block; width: max(120px, 13vh); height: max(120px, 13vh); }
+.qr-caption { margin-top: 6px; font: 600 15px/1.2 var(--font); color: #3e4f62; }
+.qr-hide {
+  position: absolute;
+  top: -18px;
+  right: -18px;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #3e4f62;
+  box-shadow: 0 4px 14px rgba(10, 25, 50, 0.25);
+  cursor: pointer;
+}
+.qr-hide .ico { width: 24px; height: 24px; }
+
+/* ── Страница телефона ────────────────────────────────── */
+body.phone {
+  min-height: 100%;
+  background: linear-gradient(#22344f 0, #22344f 150px, #eef3f8 150px);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.ph-head {
+  padding: calc(16px + env(safe-area-inset-top)) 18px 18px;
+  color: #fff;
+  text-align: center;
+}
+.ph-title { font: 700 22px/1.2 var(--font); }
+.ph-status {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  font-size: 16px;
+}
+.ph-status.ok { background: #2f6b45; }
+.ph-status.ok::before { content: "● "; color: #9be3b2; }
+.ph-status.warn { background: #8a5a00; }
+.ph-main { max-width: 520px; margin: 0 auto; padding: 0 16px 24px; }
+.ph-step {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 22px 18px;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 6px 24px rgba(20, 40, 70, 0.12);
+  text-align: center;
+}
+.ph-step[hidden] { display: none; }
+.ph-sheet { width: 120px; height: 150px; margin: 0 auto; }
+.ph-hint { margin: 0; font-size: 18px; line-height: 1.45; color: #3e4f62; }
+.ph-big { width: 100%; min-height: 76px; font-size: 22px; }
+.ph-link { padding: 14px; font-size: 18px; color: #2b5f9e; text-decoration: underline; cursor: pointer; }
+.ph-preview { width: 100%; max-height: 52vh; object-fit: contain; border-radius: 16px; background: #f1f5f9; }
+.ph-warn { margin: 0; padding: 12px 14px; border-radius: 14px; background: #fff4d6; color: #7a4f00; font-size: 18px; line-height: 1.4; }
+.ph-msg { margin: 6px 0; font: 600 22px/1.35 var(--font); }
+.ph-spinner {
+  width: 64px;
+  height: 64px;
+  margin: 10px auto;
+  border: 7px solid #dbe5ef;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 900ms linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.ph-done-icon { width: 84px; height: 84px; margin: 6px auto 0; border-radius: 50%; }
+.ph-done-icon.ok {
+  background: #2f6b45 no-repeat center / 48px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E");
+}
+.ph-done-icon.bad {
+  background: #c27c0e no-repeat center / 44px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 6v8M12 18v.5'/%3E%3C/svg%3E");
+}
+body.phone .lock-card h1 { font-size: 24px; }
+@media (prefers-reduced-motion: reduce) { .ph-spinner { animation-duration: 3s; } }
