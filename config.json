@@ -1,0 +1,14 @@
+{
+  "slotsCount": 35,
+  "ornamentSizePercent": 8,
+  "showEmptySlotHints": true,
+  "snow": true,
+  "snowCount": 100,
+  "music": true,
+  "musicVolume": 0.3,
+  "sfxVolume": 0.6,
+  "paperRemovalSensitivity": 0.5,
+  "photoMaxSidePx": 1600,
+  "peerServer": "default",
+  "treeImage": "assets/tree-plain.jpg"
+}
