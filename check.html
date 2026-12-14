@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка связи</title>
+<style>
+  body { font: 20px/1.4 system-ui, sans-serif; margin: 24px; background: #f4f7f4; color: #1d2b1f; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  table { border-collapse: collapse; margin-top: 12px; }
+  td { padding: 6px 14px; border-bottom: 1px solid #d6e0d6; }
+  .ok { color: #11752e; font-weight: 700; }
+  .bad { color: #b3261e; font-weight: 700; }
+  .wait { color: #777; }
+  #sum { margin-top: 16px; font-size: 22px; }
+</style>
+</head>
+<body>
+<h1>Проверка связи для ёлки</h1>
+<div>Откройте эту страницу на компьютере у доски, подождите 15 секунд и пришлите снимок экрана.</div>
+<table id="t"></table>
+<div id="sum" class="wait">Проверяю…</div>
+<script>
+"use strict";
+const T = 8000;
+const tests = [
+  ["Сервер PeerJS (сейчас)", "ws", "wss://0.peerjs.com/peerjs?key=peerjs&id=chk" + Math.random().toString(36).slice(2) + "&token=x"],
+  ["Nostr: relay.damus.io", "ws", "wss://relay.damus.io"],
+  ["Nostr: nos.lol", "ws", "wss://nos.lol"],
+  ["Nostr: relay.primal.net", "ws", "wss://relay.primal.net"],
+  ["Nostr: relay.snort.social", "ws", "wss://relay.snort.social"],
+  ["MQTT: broker.emqx.io", "ws", "wss://broker.emqx.io:8084/mqtt", "mqtt"],
+  ["MQTT: broker.hivemq.com", "ws", "wss://broker.hivemq.com:8884/mqtt", "mqtt"],
+  ["MQTT: test.mosquitto.org", "ws", "wss://test.mosquitto.org:8081", "mqtt"],
+  ["Torrent: tracker.openwebtorrent.com", "ws", "wss://tracker.openwebtorrent.com"],
+  ["Torrent: tracker.webtorrent.dev", "ws", "wss://tracker.webtorrent.dev"],
+  ["HTTP: ntfy.sh", "http", "https://ntfy.sh/v1/health"],
+  ["HTTP: firebaseio.com", "http", "https://yolka-check.firebaseio.com/.json"],
+  ["WebRTC внутри компьютера", "loop"],
+  ["STUN Google (UDP наружу)", "stun", "stun:stun.l.google.com:19302"],
+  ["STUN Cloudflare", "stun", "stun:stun.cloudflare.com:3478"],
+];
+const tb = document.getElementById("t");
+let left = tests.length, good = [];
+function row(name) {
+  const tr = tb.insertRow(); tr.insertCell().textContent = name;
+  const c = tr.insertCell(); c.textContent = "…"; c.className = "wait"; return c;
+}
+function done(cell, name, ok, note) {
+  if (cell.dataset.done) return; cell.dataset.done = 1;
+  cell.textContent = ok ? "есть ✔" + (note ? " " + note : "") : "нет ✘" + (note ? " " + note : "");
+  cell.className = ok ? "ok" : "bad";
+  if (ok) good.push(name);
+  if (--left === 0) {
+    const s = document.getElementById("sum");
+    s.className = ""; s.textContent = "Готово. Доступно: " + good.length + " из " + tests.length + ".";
+  }
+}
+function ws(cell, name, url, proto) {
+  let w; try { w = proto ? new WebSocket(url, proto) : new WebSocket(url); } catch (e) { return done(cell, name, false); }
+  const to = setTimeout(() => { try { w.close(); } catch (e) {} done(cell, name, false, "(нет ответа)"); }, T);
+  w.onopen = () => { clearTimeout(to); w.close(); done(cell, name, true); };
+  w.onerror = () => { clearTimeout(to); done(cell, name, false); };
+}
+function http(cell, name, url) {
+  const c = new AbortController(); const to = setTimeout(() => c.abort(), T);
+  fetch(url, { mode: "no-cors", cache: "no-store", signal: c.signal })
+    .then(() => done(cell, name, true)).catch(() => done(cell, name, false)).finally(() => clearTimeout(to));
+}
+function stun(cell, name, url) {
+  let pc; try { pc = new RTCPeerConnection({ iceServers: [{ urls: url }] }); } catch (e) { return done(cell, name, false, "(нет WebRTC)"); }
+  pc.createDataChannel("x");
+  const fin = (ok) => { try { pc.close(); } catch (e) {} done(cell, name, ok); };
+  const to = setTimeout(() => fin(false), T);
+  pc.onicecandidate = (e) => {
+    if (e.candidate && / typ srflx /.test(e.candidate.candidate)) { clearTimeout(to); fin(true); }
+    if (!e.candidate) { clearTimeout(to); fin(false); }
+  };
+  pc.createOffer().then((o) => pc.setLocalDescription(o)).catch(() => fin(false));
+}
+function loop(cell, name) {
+  let a, b; try { a = new RTCPeerConnection(); b = new RTCPeerConnection(); } catch (e) { return done(cell, name, false, "(нет WebRTC)"); }
+  const to = setTimeout(() => done(cell, name, false), T);
+  a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate).catch(() => {});
+  b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate).catch(() => {});
+  const ch = a.createDataChannel("x");
+  b.ondatachannel = (e) => e.channel.onmessage = () => { clearTimeout(to); done(cell, name, true); a.close(); b.close(); };
+  ch.onopen = () => ch.send("hi");
+  a.createOffer().then((o) => a.setLocalDescription(o)).then(() => b.setRemoteDescription(a.localDescription))
+    .then(() => b.createAnswer()).then((o) => b.setLocalDescription(o)).then(() => a.setRemoteDescription(b.localDescription))
+    .catch(() => done(cell, name, false));
+}
+for (const [name, kind, url, proto] of tests) {
+  const cell = row(name);
+  if (kind === "ws") ws(cell, name, url, proto);
+  else if (kind === "http") http(cell, name, url);
+  else if (kind === "stun") stun(cell, name, url);
+  else loop(cell, name);
+}
+</script>
+</body>
+</html>
