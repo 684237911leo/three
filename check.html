@@ -20,11 +20,16 @@
 <div>Откройте эту страницу на компьютере у доски, подождите 15 секунд и пришлите снимок экрана.</div>
 <table id="t"></table>
 <div id="sum" class="wait">Проверяю…</div>
+<h1 style="margin-top:28px">Проверка ёлки</h1>
+<div>Пробный шарик идёт через каждый сервер знакомства по отдельности. Ёлке хватит одного ✔.</div>
+<table id="t2"></table>
+<div id="sum2" class="wait">Жду первую проверку…</div>
+<script src="js/sigpeer.js"></script>
 <script>
 "use strict";
 const T = 8000;
 const tests = [
-  ["Сервер PeerJS (сейчас)", "ws", "wss://0.peerjs.com/peerjs?key=peerjs&id=chk" + Math.random().toString(36).slice(2) + "&token=x"],
+  ["PeerJS 0.peerjs.com (старый)", "ws", "wss://0.peerjs.com/peerjs?key=peerjs&id=chk" + Math.random().toString(36).slice(2) + "&token=x"],
   ["Nostr: relay.damus.io", "ws", "wss://relay.damus.io"],
   ["Nostr: nos.lol", "ws", "wss://nos.lol"],
   ["Nostr: relay.primal.net", "ws", "wss://relay.primal.net"],
@@ -54,6 +59,7 @@ function done(cell, name, ok, note) {
   if (--left === 0) {
     const s = document.getElementById("sum");
     s.className = ""; s.textContent = "Готово. Доступно: " + good.length + " из " + tests.length + ".";
+    treeTest();
   }
 }
 function ws(cell, name, url, proto) {
@@ -90,6 +96,41 @@ function loop(cell, name) {
     .then(() => b.createAnswer()).then((o) => b.setLocalDescription(o)).then(() => a.setRemoteDescription(b.localDescription))
     .catch(() => done(cell, name, false));
 }
+/* Настоящая проверка ёлки: «доска» и «телефон» в этой вкладке знакомятся
+   через один сервер и передают пробный шарик 200 КБ. */
+async function treeTest() {
+  const tb2 = document.getElementById("t2"), s2 = document.getElementById("sum2");
+  if (!window.Peer || !Peer.CHANNELS) { s2.className = "bad"; s2.textContent = "Не загрузился файл связи ёлки."; return; }
+  s2.textContent = "Проверяю…";
+  let ok = 0;
+  for (const ch of Peer.CHANNELS) {
+    const tr = tb2.insertRow(); tr.insertCell().textContent = ch.url.replace(/^\w+:\/\//, "");
+    const c = tr.insertCell(); c.textContent = "…"; c.className = "wait";
+    const t0 = Date.now();
+    const r = await new Promise((res) => {
+      const board = new Peer("yolka-chk" + Math.random().toString(36).slice(2, 12), { channels: [ch] });
+      let phone = null;
+      const end = (v) => { clearTimeout(to); res(v); setTimeout(() => { board.destroy(); phone && phone.destroy(); }, 300); };
+      const to = setTimeout(() => end("нет ответа"), 30000);
+      board.on("error", (e) => end("ошибка " + e.type));
+      board.on("connection", (cn) => cn.on("data", (d) => cn.send({ type: "ok", n: d.data.byteLength })));
+      board.on("open", () => {
+        phone = new Peer({ channels: [ch] });
+        phone.on("error", (e) => end("ошибка " + e.type));
+        phone.on("open", () => {
+          const cn = phone.connect(board.id);
+          cn.on("open", () => cn.send({ type: "ball", data: new Uint8Array(200000) }));
+          cn.on("data", (d) => end(d.type === "ok" && d.n === 200000 ? true : "испорчено"));
+        });
+      });
+    });
+    if (r === true) { ok++; c.className = "ok"; c.textContent = "работает ✔ (" + ((Date.now() - t0) / 1000).toFixed(1) + " с)"; }
+    else { c.className = "bad"; c.textContent = "нет ✘ (" + r + ")"; }
+  }
+  s2.className = ok ? "ok" : "bad";
+  s2.textContent = ok ? "Ёлка сможет принимать шарики с телефона (работает " + ok + " из " + Peer.CHANNELS.length + ")." : "Ни один сервер знакомства не сработал.";
+}
+
 for (const [name, kind, url, proto] of tests) {
   const cell = row(name);
   if (kind === "ws") ws(cell, name, url, proto);
